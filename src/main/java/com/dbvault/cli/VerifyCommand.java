@@ -35,22 +35,22 @@ public class VerifyCommand implements Callable<Integer> {
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
         PrintWriter err = spec.commandLine().getErr();
-        CliRuntimeSupport.RuntimeContext ctx = CliRuntimeSupport.initialize(root.getConfigPath());
+        try (CliRuntimeSupport.RuntimeContext ctx = CliRuntimeSupport.initialize(root.getConfigPath())) {
+            VerificationService verifier = new VerificationService(
+                    ctx.metadataRepository(),
+                    ctx.executionHistoryRepository(),
+                    ctx.storageProviders(),
+                    new Sha256ChecksumService()
+            );
 
-        VerificationService verifier = new VerificationService(
-                ctx.metadataRepository(),
-                ctx.executionHistoryRepository(),
-                ctx.storageProviders(),
-                new Sha256ChecksumService()
-        );
+            VerificationService.VerificationResult result = verifier.verifyBackup(backupId);
+            if (!result.valid()) {
+                err.println("VERIFICATION FAILED for " + backupId + ": " + result.message());
+                return DbVaultApplication.EXIT_ERROR;
+            }
 
-        VerificationService.VerificationResult result = verifier.verifyBackup(backupId);
-        if (!result.valid()) {
-            err.println("VERIFICATION FAILED for " + backupId + ": " + result.message());
-            return DbVaultApplication.EXIT_ERROR;
+            out.println("VERIFIED " + backupId + " (sha256=" + result.actualSha256() + ")");
+            return DbVaultApplication.EXIT_OK;
         }
-
-        out.println("VERIFIED " + backupId + " (sha256=" + result.actualSha256() + ")");
-        return DbVaultApplication.EXIT_OK;
     }
 }

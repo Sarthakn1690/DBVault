@@ -50,7 +50,7 @@ com.dbvault
 ├── processing                  # GzipCompressionService & Sha256ChecksumService (Phase 3/4)
 ├── adapters
 │   ├── database                # ToolLocator, DatabaseAdapterRegistry, MySQL/PostgreSQL/MongoDB adapters (Phase 3)
-│   └── storage                 # Local filesystem & AWS S3 SDK v2 providers (Phase 5)
+│   └── storage                 # StorageProviderRegistry, LocalStorageProvider, S3StorageProvider (Phase 5)
 ├── persistence                 # H2DataSourceFactory, SchemaMigrator, H2 repositories, BackupManifestJsonSerializer (Phase 4)
 └── scheduler                   # Quartz JDBC JobStore scheduler (Phase 6)
 ```

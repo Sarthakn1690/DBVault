@@ -1,21 +1,24 @@
 package com.dbvault.unit.cli;
 
 import com.dbvault.DbVaultApplication;
+import com.dbvault.adapters.storage.local.LocalStorageProvider;
 import com.dbvault.core.domain.BackupFormat;
 import com.dbvault.core.domain.BackupMetadata;
 import com.dbvault.core.domain.BackupStatus;
 import com.dbvault.core.domain.DatabaseType;
 import com.dbvault.core.domain.StorageLocation;
-import com.dbvault.core.domain.StorageType;
 import com.dbvault.persistence.H2DataSourceFactory;
 import com.dbvault.persistence.H2MetadataRepository;
 import com.dbvault.persistence.SchemaMigrator;
+import com.dbvault.processing.Sha256ChecksumService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.sql.DataSource;
+import java.io.ByteArrayInputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -94,13 +97,17 @@ class DbVaultCliTest {
         DataSource ds = H2DataSourceFactory.createFileDataSource(h2Path.toString());
         new SchemaMigrator(ds).migrate();
         H2MetadataRepository repo = new H2MetadataRepository(ds);
+        Path backupsDir = tempDir.resolve("backups");
+        LocalStorageProvider localProvider = new LocalStorageProvider(backupsDir);
+        byte[] artifactBytes = "REAL_STORED_BACKUP_BYTES".getBytes(StandardCharsets.UTF_8);
+        String sha = new Sha256ChecksumService().computeSha256(new ByteArrayInputStream(artifactBytes));
+        StorageLocation loc = localProvider.store("orders-mysql/b1.sql.gz", new ByteArrayInputStream(artifactBytes), artifactBytes.length);
+
         Instant now = Instant.parse("2026-12-09T14:00:00Z");
         repo.save(new BackupMetadata(
                 "backup-cli-1", "orders-mysql", DatabaseType.MYSQL, "orders",
-                BackupFormat.SQL_PLAIN, true, 1024, 256,
-                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                new StorageLocation(StorageType.LOCAL, tempDir.resolve("backups").toString(), "orders-mysql/b1.sql.gz"),
-                BackupStatus.VERIFIED, now, now.plusSeconds(3), Map.of("host", "localhost")
+                BackupFormat.SQL_PLAIN, true, artifactBytes.length, artifactBytes.length,
+                sha, loc, BackupStatus.COMPLETED, now, now.plusSeconds(3), Map.of("host", "localhost")
         ));
 
         StringWriter outList = new StringWriter();
@@ -111,7 +118,7 @@ class DbVaultCliTest {
                 new PrintWriter(errList, true)
         );
         assertThat(listExit).isEqualTo(DbVaultApplication.EXIT_OK);
-        assertThat(outList.toString()).contains("backup-cli-1", "orders-mysql", "VERIFIED");
+        assertThat(outList.toString()).contains("backup-cli-1", "orders-mysql", "COMPLETED");
 
         StringWriter outJson = new StringWriter();
         int inspectJsonExit = DbVaultApplication.execute(
@@ -121,6 +128,37 @@ class DbVaultCliTest {
         );
         assertThat(inspectJsonExit).isEqualTo(DbVaultApplication.EXIT_OK);
         assertThat(outJson.toString()).contains("\"backupId\" : \"backup-cli-1\"", "\"sha256Checksum\"");
+
+        StringWriter outVerify = new StringWriter();
+        int verifyExit = DbVaultApplication.execute(
+                new String[]{"-c", configFile.toString(), "verify", "backup-cli-1"},
+                new PrintWriter(outVerify, true),
+                new PrintWriter(new StringWriter(), true)
+        );
+        assertThat(verifyExit).isEqualTo(DbVaultApplication.EXIT_OK);
+        assertThat(outVerify.toString()).contains("VERIFIED backup-cli-1");
+
+        // Tamper with stored file and verify CLI detects corruption
+        Files.writeString(backupsDir.resolve("orders-mysql/b1.sql.gz"), "TAMPERED");
+        StringWriter errTamper = new StringWriter();
+        int tamperExit = DbVaultApplication.execute(
+                new String[]{"-c", configFile.toString(), "verify", "backup-cli-1"},
+                new PrintWriter(new StringWriter(), true),
+                new PrintWriter(errTamper, true)
+        );
+        assertThat(tamperExit).isEqualTo(DbVaultApplication.EXIT_ERROR);
+        assertThat(errTamper.toString()).contains("VERIFICATION FAILED");
+        assertThat(repo.findById("backup-cli-1")).get()
+                .extracting(BackupMetadata::status).isEqualTo(BackupStatus.CORRUPTED);
+
+        StringWriter errUnknownTarget = new StringWriter();
+        int backupUnknownExit = DbVaultApplication.execute(
+                new String[]{"-c", configFile.toString(), "backup", "-t", "unknown-db"},
+                new PrintWriter(new StringWriter(), true),
+                new PrintWriter(errUnknownTarget, true)
+        );
+        assertThat(backupUnknownExit).isEqualTo(DbVaultApplication.EXIT_USAGE_OR_CONFIG);
+        assertThat(errUnknownTarget.toString()).contains("Unknown database target");
 
         StringWriter errVerify = new StringWriter();
         int missingVerifyExit = DbVaultApplication.execute(

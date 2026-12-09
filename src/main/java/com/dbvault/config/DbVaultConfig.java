@@ -137,6 +137,8 @@ public class DbVaultConfig {
         private String prefix = "dbvault";
         private String endpointOverride;
         private boolean pathStyleAccess = false;
+        private String accessKeyId;
+        private String secretAccessKey;
 
         public String getBucket() {
             return bucket;
@@ -176,6 +178,22 @@ public class DbVaultConfig {
 
         public void setPathStyleAccess(boolean pathStyleAccess) {
             this.pathStyleAccess = pathStyleAccess;
+        }
+
+        public String getAccessKeyId() {
+            return accessKeyId;
+        }
+
+        public void setAccessKeyId(String accessKeyId) {
+            this.accessKeyId = accessKeyId;
+        }
+
+        public String getSecretAccessKey() {
+            return secretAccessKey;
+        }
+
+        public void setSecretAccessKey(String secretAccessKey) {
+            this.secretAccessKey = secretAccessKey;
         }
     }
 

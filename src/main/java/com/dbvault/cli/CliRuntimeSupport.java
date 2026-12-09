@@ -1,5 +1,6 @@
 package com.dbvault.cli;
 
+import com.dbvault.adapters.storage.StorageProviderRegistry;
 import com.dbvault.config.DbVaultConfig;
 import com.dbvault.config.YamlConfigLoader;
 import com.dbvault.core.domain.StorageType;
@@ -15,7 +16,8 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * Shared runtime bootstrap helper wiring configuration, H2 migrations, and repositories for CLI commands.
+ * Shared runtime bootstrap helper wiring configuration, H2 migrations, repositories,
+ * and configured storage providers for CLI commands.
  */
 final class CliRuntimeSupport {
 
@@ -29,8 +31,7 @@ final class CliRuntimeSupport {
         BackupManifestJsonSerializer serializer = new BackupManifestJsonSerializer();
         H2MetadataRepository metadataRepository = new H2MetadataRepository(dataSource, serializer);
         H2ExecutionHistoryRepository executionHistoryRepository = new H2ExecutionHistoryRepository(dataSource);
-        // StorageProvider implementations are wired in Phase 5.
-        Map<StorageType, StorageProvider> storageProviders = Map.of();
+        Map<StorageType, StorageProvider> storageProviders = StorageProviderRegistry.fromConfig(config, serializer);
         return new RuntimeContext(config, metadataRepository, executionHistoryRepository, serializer, storageProviders);
     }
 
@@ -40,6 +41,18 @@ final class CliRuntimeSupport {
             H2ExecutionHistoryRepository executionHistoryRepository,
             BackupManifestJsonSerializer serializer,
             Map<StorageType, StorageProvider> storageProviders
-    ) {
+    ) implements AutoCloseable {
+
+        @Override
+        public void close() {
+            for (StorageProvider provider : storageProviders.values()) {
+                if (provider instanceof AutoCloseable closeable) {
+                    try {
+                        closeable.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }
     }
 }

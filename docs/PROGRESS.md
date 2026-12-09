@@ -2,8 +2,8 @@
 
 ## Current Status
 
-- **Completed:** Phase 1 (Architecture), Phase 2 (Project Foundation), Phase 3 (Database Backup Engine), Phase 4 (Backup Processing, H2 Persistence & Metadata CLI)
-- **Active Milestone:** Phase 4 verified; ready for Phase 5 (Storage Providers: Local & AWS S3)
+- **Completed:** Phase 1 (Architecture), Phase 2 (Project Foundation), Phase 3 (Database Backup Engine), Phase 4 (Backup Processing, H2 Persistence & Metadata CLI), Phase 5 (Storage Providers & CLI Integration)
+- **Active Milestone:** Phase 5 verified; ready for Phase 6 (Recovery & Quartz Scheduling)
 
 ## Milestone Checklist
 
@@ -45,7 +45,13 @@
 - [x] Wired `list`, `inspect`, and `verify` CLI commands (`CliRuntimeSupport`)
 - [x] Hardened `DefaultBackupOrchestrator` post-store SHA-256 verification and rollback isolation
 
-### Next: Phase 5 — Storage Providers
-- [ ] Implement `LocalStorageProvider` (atomic write, manifest sidecar, delete/exists)
-- [ ] Implement `S3StorageProvider` using AWS SDK v2 (streaming upload/download, manifest sidecar, custom endpoint support)
-- [ ] Wire `StorageProviderRegistry` into CLI (`backup`, `verify`, retention) and add LocalStack Testcontainers tests
+### Phase 5 — Storage Providers & CLI Integration (Done)
+- [x] `LocalStorageProvider` (path traversal protection, atomic `.part` publishing, `.meta.json` sidecars)
+- [x] `S3StorageProvider` (AWS SDK v2, `DefaultCredentialsProvider` + static credentials, streaming multipart uploads with `AbortMultipartUpload` cleanup)
+- [x] `StorageProviderRegistry` and `CliRuntimeSupport` wiring `backup`, `list`, `inspect`, and `verify` CLI commands
+- [x] Unit tests (`LocalStorageProviderTest`, `S3StorageProviderTest`, `DbVaultCliTest`) and LocalStack Testcontainers test (`S3StorageProviderIT`)
+
+### Next: Phase 6 — Recovery & Automation
+- [ ] Implement engine-specific restore in `MySqlAdapter`, `PostgresAdapter`, and `MongoDbAdapter`
+- [ ] Implement independent `RestoreOrchestrator` (pre-restore SHA-256 verification + overwrite safety guard)
+- [ ] Configure Quartz JDBC JobStore on H2 (`V2__quartz_tables.sql`) and wire `schedule` CLI commands
