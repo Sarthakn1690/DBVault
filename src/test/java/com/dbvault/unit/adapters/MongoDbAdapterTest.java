@@ -4,6 +4,7 @@ import com.dbvault.adapters.database.mongodb.MongoDbAdapter;
 import com.dbvault.core.domain.BackupFormat;
 import com.dbvault.core.domain.DatabaseTarget;
 import com.dbvault.core.domain.DatabaseType;
+import com.dbvault.core.domain.RestoreOptions;
 import com.dbvault.core.exception.DatabaseAdapterException;
 import com.dbvault.core.spi.ProcessResult;
 import com.dbvault.core.spi.ProcessRunner;
@@ -12,6 +13,7 @@ import com.dbvault.process.SafeProcessRunner;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -98,5 +100,36 @@ class MongoDbAdapterTest {
         assertThatThrownBy(() -> adapter.executeBackup(
                 mysqlTarget, BackupFormat.MONGODB_ARCHIVE, new ByteArrayOutputStream(), runner
         )).isInstanceOf(DatabaseAdapterException.class);
+    }
+
+    @Test
+    void buildsSecureMongorestoreArchiveCommandWithDropFlag() throws Exception {
+        ProcessRunner mockRunner = mock(ProcessRunner.class);
+        when(mockRunner.runStreamInput(any(), any()))
+                .thenReturn(new ProcessResult(0, "", "", Duration.ofMillis(10)));
+
+        MongoDbAdapter adapter = new MongoDbAdapter();
+        DatabaseTarget target = new DatabaseTarget(
+                "catalog-mongo", DatabaseType.MONGODB, "mongo.internal", 27017, "catalog",
+                "admin", "MongoRestorePass", null, "/usr/bin/mongorestore", Map.of("authSource", "admin")
+        );
+
+        ByteArrayInputStream archiveIn = new ByteArrayInputStream("BSON".getBytes(StandardCharsets.UTF_8));
+        adapter.executeRestore(target, BackupFormat.MONGODB_ARCHIVE, archiveIn, new RestoreOptions(true, true, Map.of()), mockRunner);
+
+        ArgumentCaptor<ProcessSpec> captor = ArgumentCaptor.forClass(ProcessSpec.class);
+        verify(mockRunner).runStreamInput(captor.capture(), eq(archiveIn));
+        ProcessSpec spec = captor.getValue();
+
+        assertThat(spec.command())
+                .contains("/usr/bin/mongorestore", "--host=mongo.internal", "--port=27017",
+                        "--username=admin", "--authenticationDatabase=admin", "--drop",
+                        "--nsInclude=catalog.*", "--archive")
+                .anyMatch(arg -> arg.startsWith("--config="))
+                .noneMatch(arg -> arg.contains("MongoRestorePass"));
+
+        for (Path p : spec.ephemeralFilesToCleanup()) {
+            Files.deleteIfExists(p);
+        }
     }
 }

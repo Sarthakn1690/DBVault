@@ -169,4 +169,61 @@ class DbVaultCliTest {
         assertThat(missingVerifyExit).isEqualTo(DbVaultApplication.EXIT_ERROR);
         assertThat(errVerify.toString()).contains("Backup metadata not found");
     }
+
+    @Test
+    void restoreRequiresForceAndScheduleSyncListPersistsToH2() throws Exception {
+        Path h2Path = tempDir.resolve("sched-db/dbvault");
+        Path configFile = tempDir.resolve("dbvault-sched.yaml");
+        Files.writeString(configFile, """
+                metadata:
+                  h2Path: "%s"
+                storage:
+                  defaultProvider: LOCAL
+                  local:
+                    baseDir: "%s"
+                databases:
+                  orders-mysql:
+                    type: MYSQL
+                    host: "localhost"
+                    port: 3306
+                    database: "orders"
+                    username: "backup"
+                    password: "secret"
+                schedules:
+                  nightly-orders:
+                    target: "orders-mysql"
+                    cron: "0 0 2 * * ?"
+                    enabled: true
+                """.formatted(
+                h2Path.toString().replace("\\", "/"),
+                tempDir.resolve("backups").toString().replace("\\", "/")
+        ));
+
+        StringWriter errRestore = new StringWriter();
+        int restoreExit = DbVaultApplication.execute(
+                new String[]{"-c", configFile.toString(), "restore", "-b", "any-id", "-t", "orders-mysql"},
+                new PrintWriter(new StringWriter(), true),
+                new PrintWriter(errRestore, true)
+        );
+        assertThat(restoreExit).isEqualTo(DbVaultApplication.EXIT_ERROR);
+        assertThat(errRestore.toString()).contains("--force");
+
+        StringWriter outSync = new StringWriter();
+        int syncExit = DbVaultApplication.execute(
+                new String[]{"-c", configFile.toString(), "schedule", "sync"},
+                new PrintWriter(outSync, true),
+                new PrintWriter(new StringWriter(), true)
+        );
+        assertThat(syncExit).isEqualTo(DbVaultApplication.EXIT_OK);
+        assertThat(outSync.toString()).contains("Synchronized 1 schedule(s)");
+
+        StringWriter outList = new StringWriter();
+        int listExit = DbVaultApplication.execute(
+                new String[]{"-c", configFile.toString(), "schedule", "list"},
+                new PrintWriter(outList, true),
+                new PrintWriter(new StringWriter(), true)
+        );
+        assertThat(listExit).isEqualTo(DbVaultApplication.EXIT_OK);
+        assertThat(outList.toString()).contains("nightly-orders", "orders-mysql", "NORMAL");
+    }
 }

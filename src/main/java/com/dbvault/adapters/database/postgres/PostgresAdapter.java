@@ -144,7 +144,79 @@ public final class PostgresAdapter implements DatabaseAdapter {
             RestoreOptions options,
             ProcessRunner processRunner
     ) {
-        throw new UnsupportedOperationException("PostgreSQL restore implementation is scheduled for Phase 6");
+        Objects.requireNonNull(target, "target must not be null");
+        Objects.requireNonNull(dumpInput, "dumpInput must not be null");
+        Objects.requireNonNull(processRunner, "processRunner must not be null");
+        RestoreOptions effectiveOptions = options != null ? options : RestoreOptions.safeDefaults();
+
+        if (target.type() != DatabaseType.POSTGRESQL) {
+            throw new DatabaseAdapterException("PostgresAdapter cannot restore into target of type " + target.type());
+        }
+        BackupFormat effectiveFormat = format != null ? format : CAPABILITIES.defaultFormat();
+        if (!CAPABILITIES.supportedFormats().contains(effectiveFormat)) {
+            throw new DatabaseAdapterException("Unsupported PostgreSQL restore format: " + effectiveFormat);
+        }
+
+        List<String> command = buildRestoreCommand(effectiveFormat, target, effectiveOptions);
+        Map<String, String> env = new HashMap<>();
+        Set<String> sensitiveValues = new HashSet<>();
+        if (target.password() != null && !target.password().isEmpty()) {
+            env.put("PGPASSWORD", target.password());
+            sensitiveValues.add(target.password());
+        }
+        String sslMode = target.options().get("sslMode");
+        if (sslMode != null && !sslMode.isBlank()) {
+            env.put("PGSSLMODE", sslMode.trim());
+        }
+
+        Duration timeout = parseTimeout(target.options());
+        ProcessSpec spec = new ProcessSpec(
+                command,
+                env,
+                null,
+                timeout,
+                sensitiveValues,
+                List.of()
+        );
+        processRunner.runStreamInput(spec, dumpInput);
+    }
+
+    List<String> buildRestoreCommand(BackupFormat format, DatabaseTarget target, RestoreOptions options) {
+        List<String> cmd = new ArrayList<>();
+        if (format == BackupFormat.PG_CUSTOM) {
+            String pgRestoreExe = ToolLocator.resolveExecutable(target.restoreToolPath(), CAPABILITIES.restoreBinaryName());
+            cmd.add(pgRestoreExe);
+            cmd.add("--host=" + target.host());
+            cmd.add("--port=" + target.port());
+            if (target.username() != null && !target.username().isBlank()) {
+                cmd.add("--username=" + target.username());
+            }
+            cmd.add("--no-password");
+            if (options.dropExisting()) {
+                cmd.add("--clean");
+                cmd.add("--if-exists");
+            }
+            if (Boolean.parseBoolean(target.options().getOrDefault("noOwner", "false"))) {
+                cmd.add("--no-owner");
+            }
+            if (Boolean.parseBoolean(target.options().getOrDefault("noPrivileges", "false"))) {
+                cmd.add("--no-privileges");
+            }
+            cmd.add("--dbname=" + target.database());
+        } else {
+            String psqlExe = ToolLocator.resolveExecutable(target.options().get("psqlPath"), "psql");
+            cmd.add(psqlExe);
+            cmd.add("--host=" + target.host());
+            cmd.add("--port=" + target.port());
+            if (target.username() != null && !target.username().isBlank()) {
+                cmd.add("--username=" + target.username());
+            }
+            cmd.add("--no-password");
+            cmd.add("-v");
+            cmd.add("ON_ERROR_STOP=1");
+            cmd.add("--dbname=" + target.database());
+        }
+        return cmd;
     }
 
     List<String> buildBackupCommand(String dumpExe, BackupFormat format, DatabaseTarget target) {

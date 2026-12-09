@@ -26,7 +26,8 @@ public final class SchemaMigrator {
     private static final Logger log = LoggerFactory.getLogger(SchemaMigrator.class);
 
     private static final List<Migration> DEFAULT_MIGRATIONS = List.of(
-            new Migration(1, "init", "db/migration/V1__init.sql")
+            new Migration(1, "init", "db/migration/V1__init.sql"),
+            new Migration(2, "quartz_tables", "db/migration/V2__quartz_tables.sql")
     );
 
     private final DataSource dataSource;

@@ -2,8 +2,8 @@
 
 ## Current Status
 
-- **Completed:** Phase 1 (Architecture), Phase 2 (Project Foundation), Phase 3 (Database Backup Engine), Phase 4 (Backup Processing, H2 Persistence & Metadata CLI), Phase 5 (Storage Providers & CLI Integration)
-- **Active Milestone:** Phase 5 verified; ready for Phase 6 (Recovery & Quartz Scheduling)
+- **Completed:** Phase 1 (Architecture), Phase 2 (Project Foundation), Phase 3 (Database Backup Engine), Phase 4 (Backup Processing, H2 Persistence & Metadata CLI), Phase 5 (Storage Providers & CLI Integration), Phase 6 (Recovery & Automation)
+- **Active Milestone:** Phase 6 verified; ready for Phase 7 (Production Readiness: Docker Compose, CI/CD, Final Docs)
 
 ## Milestone Checklist
 
@@ -51,7 +51,14 @@
 - [x] `StorageProviderRegistry` and `CliRuntimeSupport` wiring `backup`, `list`, `inspect`, and `verify` CLI commands
 - [x] Unit tests (`LocalStorageProviderTest`, `S3StorageProviderTest`, `DbVaultCliTest`) and LocalStack Testcontainers test (`S3StorageProviderIT`)
 
-### Next: Phase 6 — Recovery & Automation
-- [ ] Implement engine-specific restore in `MySqlAdapter`, `PostgresAdapter`, and `MongoDbAdapter`
-- [ ] Implement independent `RestoreOrchestrator` (pre-restore SHA-256 verification + overwrite safety guard)
-- [ ] Configure Quartz JDBC JobStore on H2 (`V2__quartz_tables.sql`) and wire `schedule` CLI commands
+### Phase 6 — Recovery & Automation (Done)
+- [x] Engine-specific restore in `MySqlAdapter` (`mysql`), `PostgresAdapter` (`pg_restore`/`psql`), and `MongoDbAdapter` (`mongorestore`)
+- [x] Independent `DefaultRestoreOrchestrator` with mandatory SHA-256 verification and `--force` overwrite safety guard
+- [x] Quartz JDBC JobStore on H2 (`V2__quartz_tables.sql`, `QuartzScheduleManager`, `BackupQuartzJob` with `@DisallowConcurrentExecution` and transient retries)
+- [x] Wired `restore` and `schedule` (`sync`, `list`, `pause`, `resume`, `delete`, `start`) CLI commands
+- [x] Added unit tests for restore adapters, `DefaultRestoreOrchestrator`, Quartz restart persistence, retry behavior, and CLI commands
+
+### Next: Phase 7 — Production Readiness
+- [ ] Add `docker/Dockerfile` and `docker/docker-compose.yml` (MySQL, PostgreSQL, MongoDB, LocalStack)
+- [ ] Add GitHub Actions CI workflow (`.github/workflows/ci.yml`)
+- [ ] Final security/performance audit and documentation polish

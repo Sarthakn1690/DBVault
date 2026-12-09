@@ -35,7 +35,7 @@ class H2PersistenceTest {
         DataSource ds = H2DataSourceFactory.createFileDataSource(tempDir.resolve("dbvault-test").toString());
         SchemaMigrator migrator = new SchemaMigrator(ds);
 
-        assertThat(migrator.migrate()).isEqualTo(1);
+        assertThat(migrator.migrate()).isEqualTo(2);
         assertThat(migrator.migrate()).isEqualTo(0);
 
         H2MetadataRepository metadataRepo = new H2MetadataRepository(ds);

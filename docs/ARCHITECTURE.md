@@ -51,6 +51,6 @@ com.dbvault
 ├── adapters
 │   ├── database                # ToolLocator, DatabaseAdapterRegistry, MySQL/PostgreSQL/MongoDB adapters (Phase 3)
 │   └── storage                 # StorageProviderRegistry, LocalStorageProvider, S3StorageProvider (Phase 5)
-├── persistence                 # H2DataSourceFactory, SchemaMigrator, H2 repositories, BackupManifestJsonSerializer (Phase 4)
-└── scheduler                   # Quartz JDBC JobStore scheduler (Phase 6)
+├── persistence                 # H2DataSourceFactory, SchemaMigrator (V1 + V2 Quartz), H2 repositories, BackupManifestJsonSerializer (Phase 4/6)
+└── scheduler                   # QuartzScheduleManager, BackupQuartzJob, DataSourceConnectionProvider (Phase 6)
 ```

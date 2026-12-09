@@ -145,7 +145,74 @@ public final class MongoDbAdapter implements DatabaseAdapter {
             RestoreOptions options,
             ProcessRunner processRunner
     ) {
-        throw new UnsupportedOperationException("MongoDB restore implementation is scheduled for Phase 6");
+        Objects.requireNonNull(target, "target must not be null");
+        Objects.requireNonNull(dumpInput, "dumpInput must not be null");
+        Objects.requireNonNull(processRunner, "processRunner must not be null");
+        RestoreOptions effectiveOptions = options != null ? options : RestoreOptions.safeDefaults();
+
+        if (target.type() != DatabaseType.MONGODB) {
+            throw new DatabaseAdapterException("MongoDbAdapter cannot restore into target of type " + target.type());
+        }
+        BackupFormat effectiveFormat = format != null ? format : CAPABILITIES.defaultFormat();
+        if (!CAPABILITIES.supportedFormats().contains(effectiveFormat)) {
+            throw new DatabaseAdapterException("Unsupported MongoDB restore format: " + effectiveFormat);
+        }
+
+        String restoreExe = ToolLocator.resolveExecutable(target.restoreToolPath(), CAPABILITIES.restoreBinaryName());
+        List<Path> ephemeralFiles = new ArrayList<>();
+        Path configFile = createPasswordConfigIfPresent(target);
+        if (configFile != null) {
+            ephemeralFiles.add(configFile);
+        }
+
+        List<String> command = buildRestoreCommand(restoreExe, configFile, target, effectiveOptions);
+        Set<String> sensitiveValues = new HashSet<>();
+        if (target.password() != null && !target.password().isEmpty()) {
+            sensitiveValues.add(target.password());
+        }
+
+        Duration timeout = parseTimeout(target.options());
+        ProcessSpec spec = new ProcessSpec(
+                command,
+                Map.of(),
+                null,
+                timeout,
+                sensitiveValues,
+                ephemeralFiles
+        );
+        processRunner.runStreamInput(spec, dumpInput);
+    }
+
+    List<String> buildRestoreCommand(
+            String restoreExe,
+            Path passwordConfigFile,
+            DatabaseTarget target,
+            RestoreOptions options
+    ) {
+        List<String> cmd = new ArrayList<>();
+        cmd.add(restoreExe);
+        cmd.add("--host=" + target.host());
+        cmd.add("--port=" + target.port());
+
+        if (target.username() != null && !target.username().isBlank()) {
+            cmd.add("--username=" + target.username());
+            String authSource = target.options().getOrDefault("authSource", "admin");
+            if (!authSource.isBlank()) {
+                cmd.add("--authenticationDatabase=" + authSource.trim());
+            }
+        }
+        if (passwordConfigFile != null) {
+            cmd.add("--config=" + passwordConfigFile.toAbsolutePath());
+        }
+        if (Boolean.parseBoolean(target.options().getOrDefault("tls", "false"))) {
+            cmd.add("--ssl");
+        }
+        if (options.dropExisting()) {
+            cmd.add("--drop");
+        }
+        cmd.add("--nsInclude=" + target.database() + ".*");
+        cmd.add("--archive");
+        return cmd;
     }
 
     List<String> buildBackupCommand(String dumpExe, Path passwordConfigFile, DatabaseTarget target) {

@@ -8,7 +8,7 @@ DBVault is a production-oriented Java 21 CLI utility for backing up, verifying, 
 - **Database Backup Engine (Implemented in Phase 3):** Hardened `SafeProcessRunner`, native backup adapters for MySQL (`mysqldump`), PostgreSQL (`pg_dump` custom & plain SQL), and MongoDB (`mongodump --archive`), plus `DefaultBackupOrchestrator` integrating streaming GZIP compression and SHA-256 hashing.
 - **Persistence, Verification & Retention (Implemented in Phase 4):** Embedded H2 schema migrations (`SchemaMigrator`), `H2MetadataRepository`, `H2ExecutionHistoryRepository`, portable JSON manifest/export serialization (`BackupManifestJsonSerializer`), `VerificationService`, `RetentionService`, and `list`/`inspect`/`verify` CLI commands.
 - **Storage Providers (Implemented in Phase 5):** `LocalStorageProvider` (path-traversal protection and atomic temp-file publishing) and `S3StorageProvider` (AWS SDK v2 with default/static credential chain, streaming multipart uploads, and abort cleanup), wired into `backup`, `list`, `inspect`, and `verify` CLI commands.
-- **Recovery & Automation (Phase 6):** Independent restore orchestration with integrity checks and overwrite protection, Quartz JDBC JobStore persistent scheduling, and retention automation.
+- **Recovery & Automation (Implemented in Phase 6):** Independent `DefaultRestoreOrchestrator` (mandatory pre-restore SHA-256 verification and `--force` overwrite guard), native restore adapters (`mysql`, `pg_restore`/`psql`, `mongorestore`), and persistent Quartz JDBC JobStore scheduling on H2 (`schedule sync/list/pause/resume/delete/start`) with retries and overlap prevention.
 
 ## Quick Start
 

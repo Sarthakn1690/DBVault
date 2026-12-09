@@ -4,6 +4,7 @@ import com.dbvault.adapters.database.postgres.PostgresAdapter;
 import com.dbvault.core.domain.BackupFormat;
 import com.dbvault.core.domain.DatabaseTarget;
 import com.dbvault.core.domain.DatabaseType;
+import com.dbvault.core.domain.RestoreOptions;
 import com.dbvault.core.exception.DatabaseAdapterException;
 import com.dbvault.core.spi.ProcessResult;
 import com.dbvault.core.spi.ProcessRunner;
@@ -12,6 +13,7 @@ import com.dbvault.process.SafeProcessRunner;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -125,5 +127,39 @@ class PostgresAdapterTest {
         assertThatThrownBy(() -> adapter.executeBackup(
                 mongoTarget, BackupFormat.PG_CUSTOM, new ByteArrayOutputStream(), runner
         )).isInstanceOf(DatabaseAdapterException.class);
+    }
+
+    @Test
+    void restoresPgCustomWithPgRestoreCleanAndPlainSqlWithPsqlOnErrorStop() {
+        ProcessRunner mockRunner = mock(ProcessRunner.class);
+        when(mockRunner.runStreamInput(any(), any()))
+                .thenReturn(new ProcessResult(0, "", "", Duration.ofMillis(10)));
+
+        PostgresAdapter adapter = new PostgresAdapter();
+        DatabaseTarget target = new DatabaseTarget(
+                "analytics-pg", DatabaseType.POSTGRESQL, "pg.internal", 5432, "analytics",
+                "postgres", "PgPass99", null, "/usr/bin/pg_restore",
+                Map.of("psqlPath", "/usr/bin/psql", "noOwner", "true")
+        );
+
+        ByteArrayInputStream dumpIn = new ByteArrayInputStream(new byte[]{1, 2, 3});
+        adapter.executeRestore(target, BackupFormat.PG_CUSTOM, dumpIn, new RestoreOptions(true, true, Map.of()), mockRunner);
+
+        ArgumentCaptor<ProcessSpec> customCaptor = ArgumentCaptor.forClass(ProcessSpec.class);
+        verify(mockRunner).runStreamInput(customCaptor.capture(), eq(dumpIn));
+        assertThat(customCaptor.getValue().command()).containsExactly(
+                "/usr/bin/pg_restore", "--host=pg.internal", "--port=5432", "--username=postgres",
+                "--no-password", "--clean", "--if-exists", "--no-owner", "--dbname=analytics"
+        );
+        assertThat(customCaptor.getValue().environment()).containsEntry("PGPASSWORD", "PgPass99");
+
+        ByteArrayInputStream sqlIn = new ByteArrayInputStream("SELECT 1;".getBytes(StandardCharsets.UTF_8));
+        adapter.executeRestore(target, BackupFormat.SQL_PLAIN, sqlIn, RestoreOptions.safeDefaults(), mockRunner);
+        ArgumentCaptor<ProcessSpec> sqlCaptor = ArgumentCaptor.forClass(ProcessSpec.class);
+        verify(mockRunner).runStreamInput(sqlCaptor.capture(), eq(sqlIn));
+        assertThat(sqlCaptor.getValue().command()).containsExactly(
+                "/usr/bin/psql", "--host=pg.internal", "--port=5432", "--username=postgres",
+                "--no-password", "-v", "ON_ERROR_STOP=1", "--dbname=analytics"
+        );
     }
 }

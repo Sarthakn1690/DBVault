@@ -141,7 +141,58 @@ public final class MySqlAdapter implements DatabaseAdapter {
             RestoreOptions options,
             ProcessRunner processRunner
     ) {
-        throw new UnsupportedOperationException("MySQL restore implementation is scheduled for Phase 6");
+        Objects.requireNonNull(target, "target must not be null");
+        Objects.requireNonNull(dumpInput, "dumpInput must not be null");
+        Objects.requireNonNull(processRunner, "processRunner must not be null");
+        RestoreOptions effectiveOptions = options != null ? options : RestoreOptions.safeDefaults();
+
+        if (target.type() != DatabaseType.MYSQL) {
+            throw new DatabaseAdapterException("MySqlAdapter cannot restore into target of type " + target.type());
+        }
+        BackupFormat effectiveFormat = format != null ? format : CAPABILITIES.defaultFormat();
+        if (!CAPABILITIES.supportedFormats().contains(effectiveFormat)) {
+            throw new DatabaseAdapterException("Unsupported MySQL restore format: " + effectiveFormat);
+        }
+
+        String restoreExe = ToolLocator.resolveExecutable(target.restoreToolPath(), CAPABILITIES.restoreBinaryName());
+        Path cnfFile = createMySqlDefaultsFile(target);
+
+        List<String> command = buildRestoreCommand(restoreExe, cnfFile, target, effectiveOptions);
+        Set<String> sensitiveValues = new HashSet<>();
+        if (target.password() != null && !target.password().isEmpty()) {
+            sensitiveValues.add(target.password());
+        }
+
+        Duration timeout = parseTimeout(target.options());
+        ProcessSpec spec = new ProcessSpec(
+                command,
+                Map.of(),
+                null,
+                timeout,
+                sensitiveValues,
+                List.of(cnfFile)
+        );
+        processRunner.runStreamInput(spec, dumpInput);
+    }
+
+    List<String> buildRestoreCommand(
+            String restoreExe,
+            Path defaultsExtraFile,
+            DatabaseTarget target,
+            RestoreOptions options
+    ) {
+        List<String> cmd = new ArrayList<>();
+        cmd.add(restoreExe);
+        cmd.add("--defaults-extra-file=" + defaultsExtraFile.toAbsolutePath());
+        cmd.add("--host=" + target.host());
+        cmd.add("--port=" + target.port());
+
+        String sslMode = target.options().get("sslMode");
+        if (sslMode != null && !sslMode.isBlank()) {
+            cmd.add("--ssl-mode=" + sslMode.trim());
+        }
+        cmd.add(target.database());
+        return cmd;
     }
 
     List<String> buildBackupCommand(String dumpExe, Path defaultsExtraFile, DatabaseTarget target) {
