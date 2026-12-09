@@ -30,7 +30,7 @@
 - [x] Documentation (`README.md`, `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT.md`, `docs/PROGRESS.md`)
 
 ### Next: Phase 3 — Database Backup Engine
-- [ ] Implement hardened `SafeProcessRunner`
+- [x] Implement hardened `SafeProcessRunner` and cross-platform process tests
 - [ ] Implement `MySqlAdapter`, `PostgresAdapter`, and `MongoDbAdapter`
 - [ ] Implement independent `BackupOrchestrator`
 - [ ] Verify with unit tests and Testcontainers database backup tests
