@@ -40,3 +40,9 @@ mvn test
 
 - Start from [config/dbvault.example.yaml](../config/dbvault.example.yaml).
 - Supply database passwords and cloud credentials via environment variables (`${VAR}` or `${VAR:default}`) rather than committing plaintext credentials.
+
+## Integration Tests & Docker Compose
+
+- Containerized integration tests (`*IT.java`) use Testcontainers and automatically skip when Docker is unavailable or native client tools (`mysqldump`, `pg_dump`, `mongodump`) are not on `PATH`.
+- GitHub Actions ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) installs all native client tools and runs `mvn -B clean verify` against Docker.
+- For local multi-service testing, run `docker compose -f docker/docker-compose.yml up --build`.

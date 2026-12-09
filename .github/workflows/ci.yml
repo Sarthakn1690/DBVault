@@ -1,0 +1,44 @@
+name: DBVault CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Install native database client utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mysql-client postgresql-client wget
+          wget -q https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2204-x86_64-100.10.0.deb
+          sudo apt-get install -y ./mongodb-database-tools-ubuntu2204-x86_64-100.10.0.deb
+          rm -f mongodb-database-tools-*.deb
+
+      - name: Build, run unit tests, and run Testcontainers integration tests
+        run: mvn -B clean verify
+
+      - name: Smoke-test shaded CLI JAR
+        run: |
+          java -jar target/dbvault.jar --help
+          java -jar target/dbvault.jar -c config/dbvault.example.yaml config validate
+
+      - name: Upload shaded JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbvault-jar
+          path: target/dbvault.jar
