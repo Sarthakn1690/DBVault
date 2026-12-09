@@ -1,0 +1,27 @@
+# DBVault
+
+DBVault is a production-oriented Java 21 CLI utility for backing up, verifying, scheduling, and restoring MySQL, PostgreSQL, and MongoDB databases.
+
+## Features (Planned & Implemented)
+
+- **Configuration & Validation (Implemented in Phase 2):** YAML configuration with `${ENV_VAR}` interpolation, semantic validation (`dbvault config validate`), and structured SLF4J/Logback logging.
+- **Database Engines (Phase 3+):** Native utility adapters for MySQL (`mysqldump`/`mysql`), PostgreSQL (`pg_dump`/`pg_restore`/`psql`), and MongoDB (`mongodump`/`mongorestore`).
+- **Processing & Persistence (Phase 4):** Streaming GZIP compression, SHA-256 checksum verification, embedded H2 metadata/history persistence, and portable `.meta.json` manifests.
+- **Storage (Phase 5):** Local filesystem and AWS S3 (AWS SDK v2).
+- **Recovery & Automation (Phase 6):** Independent restore orchestration with integrity checks and overwrite protection, Quartz JDBC JobStore persistent scheduling, and retention policies.
+
+## Quick Start
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.10'
+mvn clean package
+& 'C:\Program Files\Java\jdk-21.0.10\bin\java.exe' -jar target\dbvault.jar --help
+& 'C:\Program Files\Java\jdk-21.0.10\bin\java.exe' -jar target\dbvault.jar -c config\dbvault.example.yaml config validate
+```
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Development Guide](docs/DEVELOPMENT.md)
+- [Progress Tracker](docs/PROGRESS.md)
+- [Requirements Specification](DBVault_REQUIREMENTS.md)

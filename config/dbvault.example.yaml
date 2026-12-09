@@ -1,0 +1,56 @@
+# Example DBVault Configuration
+# Copy to dbvault.yaml and supply secrets via environment variables.
+
+metadata:
+  h2Path: "${DBVAULT_HOME:.}/.dbvault/dbvault"
+  writeJsonManifests: true
+
+storage:
+  defaultProvider: LOCAL
+  local:
+    baseDir: "${DBVAULT_HOME:.}/.dbvault/backups"
+  # s3:
+  #   bucket: "${DBVAULT_S3_BUCKET}"
+  #   region: "${AWS_REGION:us-east-1}"
+  #   prefix: "dbvault"
+  #   endpointOverride: "http://localhost:4566"
+  #   pathStyleAccess: true
+
+retention:
+  maxBackups: 14
+  maxAgeDays: 30
+
+databases:
+  orders-mysql:
+    type: MYSQL
+    host: "localhost"
+    port: 3306
+    database: "orders"
+    username: "backup_user"
+    password: "${MYSQL_BACKUP_PASSWORD:changeme}"
+
+  analytics-pg:
+    type: POSTGRESQL
+    host: "localhost"
+    port: 5432
+    database: "analytics"
+    username: "postgres"
+    password: "${PG_BACKUP_PASSWORD:changeme}"
+
+  catalog-mongo:
+    type: MONGODB
+    host: "localhost"
+    port: 27017
+    database: "catalog"
+    username: "admin"
+    password: "${MONGO_BACKUP_PASSWORD:changeme}"
+    options:
+      authSource: "admin"
+
+schedules:
+  nightly-orders:
+    target: "orders-mysql"
+    cron: "0 0 2 * * ?"
+    enabled: true
+    maxRetries: 2
+    retryBackoffSeconds: 30

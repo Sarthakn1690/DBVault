@@ -1,0 +1,55 @@
+# DBVault Architecture
+
+## 1. Architectural Style
+
+DBVault is designed as a **modular monolithic Java 21 CLI application** structured around clean hexagonal boundaries (Ports and Adapters). Core domain models and orchestration depend strictly on Service Provider Interfaces (`com.dbvault.core.spi`) rather than concrete database, storage, process, or persistence implementations.
+
+## 2. Approved Architectural Decisions
+
+1. **Single Metadata Persistence (H2) + JSON Manifests/Export Only**
+   - Embedded **H2** (`metadata.h2Path`) is the single authoritative metadata and execution history store for backup records, verification statuses, retention tracking, and audit logs.
+   - **JSON** is used exclusively for:
+     - Portable backup sidecar manifests (`<artifact>.meta.json`) written alongside stored backup files for self-describing portability.
+     - Explicit CLI `--json` output/export (`list --json`, `inspect --json`).
+   - Dual local index files are intentionally avoided.
+
+2. **Persistent Scheduling via Quartz JDBC JobStore**
+   - Recurring schedules are managed via **Quartz** configured with **`JobStoreTX`** backed by the same embedded H2 database.
+   - Jobs survive process restarts, enforce misfire policies, and use `@DisallowConcurrentExecution` plus per-target coordination to prevent overlapping backup executions.
+   - CLI commands (`schedule list`, `schedule sync`) mutate/query the persistent Quartz H2 tables, while `schedule start` runs the foreground scheduler daemon.
+
+3. **Hardened External Process Execution (`SafeProcessRunner`)**
+   - Invokes native database utilities (`mysqldump`, `mysql`, `pg_dump`, `pg_restore`, `psql`, `mongodump`, `mongorestore`) via `ProcessBuilder` with explicit argument lists (never shell interpolation).
+   - **Secure credential handling**: passes credentials via process environment variables (`PGPASSWORD`) or ephemeral `0600` option files (`--defaults-extra-file`) deleted in `finally`, and redacts sensitive tokens from command logs and error messages.
+   - **Concurrent stream draining**: pumps `stdout` and `stderr` concurrently using dedicated virtual/daemon threads so large dumps or diagnostic output cannot deadlock OS pipe buffers.
+   - **Timeouts and process cleanup**: enforces configurable execution timeouts and performs `destroyForcibly()` plus descendant process tree termination (`ProcessHandle.descendants()`) on timeout, cancellation, or failure.
+
+4. **Independent Backup and Restore Orchestration**
+   - `BackupOrchestrator` and `RestoreOrchestrator` are independent components with dedicated request/result contracts (`BackupRequest`/`BackupResult` and `RestoreRequest`/`RestoreResult`).
+   - **Backup pipeline**: target lock -> engine-specific `DatabaseAdapter.executeBackup(...)` -> streaming GZIP + SHA-256 pipeline -> `StorageProvider.store(...)` -> H2 `MetadataRepository` + optional `.meta.json` manifest -> `RetentionService` -> `ExecutionHistoryRepository`.
+   - **Restore pipeline**: load metadata & artifact -> mandatory `ChecksumService` SHA-256 verification before touching the database -> overwrite safety guard (`RestoreOptions.forceOverwrite()` / `dropExisting()`) -> decompress stream -> engine-specific `DatabaseAdapter.executeRestore(...)` -> `ExecutionHistoryRepository`.
+
+5. **Engine-Specific Database Adapter Capabilities**
+   - `DatabaseAdapter` exposes `DatabaseCapabilities`, describing supported `BackupFormat`s (`SQL_PLAIN`, `PG_CUSTOM`, `MONGODB_ARCHIVE`), consistent-snapshot support, native compression support, drop-before-restore support, and required native client binaries.
+   - Each adapter implements engine-appropriate flags and restore semantics rather than forcing lowest-common-denominator SQL behavior.
+
+## 3. Package Layout
+
+```text
+com.dbvault
+├── DbVaultApplication          # CLI bootstrap and deterministic exit-code mapping
+├── cli                         # Picocli commands (no business logic)
+├── config                      # YAML parsing, ${ENV_VAR} interpolation, semantic validation
+├── core
+│   ├── domain                  # Immutable Java 21 records & enums
+│   ├── exception               # Typed operational & safety exceptions
+│   ├── orchestration           # Independent BackupOrchestrator & RestoreOrchestrator (Phase 3/6)
+│   └── spi                     # Ports: DatabaseAdapter, StorageProvider, ProcessRunner, Repositories
+├── process                     # SafeProcessRunner implementation (Phase 3)
+├── processing                  # Streaming GZIP & SHA-256 services (Phase 4)
+├── adapters
+│   ├── database                # MySQL, PostgreSQL, MongoDB native adapters (Phase 3)
+│   └── storage                 # Local filesystem & AWS S3 SDK v2 providers (Phase 5)
+├── persistence                 # Embedded H2 repositories & JSON manifest exporter (Phase 4)
+└── scheduler                   # Quartz JDBC JobStore scheduler & retention policies (Phase 6)
+```
