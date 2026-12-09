@@ -2,8 +2,8 @@
 
 ## Current Status
 
-- **Completed:** Phase 1 (Architecture), Phase 2 (Project Foundation), Phase 3 (Database Backup Engine)
-- **Active Milestone:** Phase 3 verified; ready for Phase 4 (Persistence, Verification & Metadata CLI)
+- **Completed:** Phase 1 (Architecture), Phase 2 (Project Foundation), Phase 3 (Database Backup Engine), Phase 4 (Backup Processing, H2 Persistence & Metadata CLI)
+- **Active Milestone:** Phase 4 verified; ready for Phase 5 (Storage Providers: Local & AWS S3)
 
 ## Milestone Checklist
 
@@ -37,7 +37,15 @@
 - [x] Implement `DatabaseAdapterRegistry`
 - [x] Implement `GzipCompressionService`, `Sha256ChecksumService`, and `DefaultBackupOrchestrator` with unit tests verifying compressed artifacts, SHA-256 checksums, rollback on failure, and overlap prevention
 
-### Next: Phase 4 — Backup Processing & H2 Persistence
-- [ ] Implement embedded H2 schema, `H2MetadataRepository`, `H2ExecutionHistoryRepository`, and JSON manifest exporter
-- [ ] Implement `VerificationService`
-- [ ] Wire `list`, `inspect`, and `verify` CLI commands
+### Phase 4 — Backup Processing, H2 Persistence & Metadata CLI (Done)
+- [x] Embedded H2 schema (`V1__init.sql`), `H2DataSourceFactory`, and idempotent `SchemaMigrator`
+- [x] `H2MetadataRepository` and `H2ExecutionHistoryRepository`
+- [x] `BackupManifestJsonSerializer` for portable `.meta.json` manifests and `--json` export
+- [x] `VerificationService` and `RetentionService` with H2 integration & unit tests
+- [x] Wired `list`, `inspect`, and `verify` CLI commands (`CliRuntimeSupport`)
+- [x] Hardened `DefaultBackupOrchestrator` post-store SHA-256 verification and rollback isolation
+
+### Next: Phase 5 — Storage Providers
+- [ ] Implement `LocalStorageProvider` (atomic write, manifest sidecar, delete/exists)
+- [ ] Implement `S3StorageProvider` using AWS SDK v2 (streaming upload/download, manifest sidecar, custom endpoint support)
+- [ ] Wire `StorageProviderRegistry` into CLI (`backup`, `verify`, retention) and add LocalStack Testcontainers tests

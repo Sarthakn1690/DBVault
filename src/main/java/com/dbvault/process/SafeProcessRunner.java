@@ -313,14 +313,24 @@ public final class SafeProcessRunner implements ProcessRunner {
         if (process == null) {
             return;
         }
+        List<ProcessHandle> descendants = List.of();
         try {
-            process.descendants().forEach(ProcessHandle::destroyForcibly);
+            descendants = process.descendants().toList();
+            for (ProcessHandle descendant : descendants) {
+                descendant.destroyForcibly();
+            }
         } catch (Exception ex) {
             log.debug("Failed terminating descendant processes for pid {}", process.pid(), ex);
         }
         try {
             process.destroyForcibly();
             process.waitFor(2, TimeUnit.SECONDS);
+            for (ProcessHandle descendant : descendants) {
+                try {
+                    descendant.onExit().get(500, TimeUnit.MILLISECONDS);
+                } catch (Exception ignored) {
+                }
+            }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         } catch (Exception ex) {
@@ -336,10 +346,24 @@ public final class SafeProcessRunner implements ProcessRunner {
             if (file == null) {
                 continue;
             }
-            try {
-                Files.deleteIfExists(file);
-            } catch (IOException ex) {
-                log.warn("Failed to delete ephemeral credential file {}: {}", file, ex.getMessage());
+            boolean deleted = false;
+            IOException lastError = null;
+            for (int attempt = 0; attempt < 3 && !deleted; attempt++) {
+                try {
+                    deleted = Files.deleteIfExists(file) || !Files.exists(file);
+                } catch (IOException ex) {
+                    lastError = ex;
+                    try {
+                        Thread.sleep(50);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+            if (!deleted && lastError != null) {
+                file.toFile().deleteOnExit();
+                log.warn("Failed to delete ephemeral credential file {}: {}", file, lastError.getMessage());
             }
         }
     }

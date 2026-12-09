@@ -14,6 +14,7 @@ import com.dbvault.core.domain.StorageLocation;
 import com.dbvault.core.domain.StorageType;
 import com.dbvault.core.exception.DatabaseAdapterException;
 import com.dbvault.core.exception.DbVaultException;
+import com.dbvault.core.exception.IntegrityVerificationException;
 import com.dbvault.core.spi.BackupOrchestrator;
 import com.dbvault.core.spi.ChecksumService;
 import com.dbvault.core.spi.CompressionService;
@@ -159,6 +160,18 @@ public final class DefaultBackupOrchestrator implements BackupOrchestrator {
                 throw new DbVaultException("Stored backup artifact missing verification check at " + storedLocation);
             }
 
+            // Verify stored artifact SHA-256 checksum end-to-end before recording any metadata.
+            String verifiedSha256;
+            try (InputStream storedIn = storageProvider.load(storedLocation)) {
+                verifiedSha256 = checksumService.computeSha256(storedIn);
+            }
+            if (!stats.sha256Hex().equals(verifiedSha256)) {
+                throw new IntegrityVerificationException(
+                        "Stored artifact SHA-256 mismatch for backup " + backupId
+                                + " (expected=" + stats.sha256Hex() + ", actual=" + verifiedSha256 + ")"
+                );
+            }
+
             Instant completedAt = Instant.now();
             BackupMetadata metadata = new BackupMetadata(
                     backupId,
@@ -171,7 +184,7 @@ public final class DefaultBackupOrchestrator implements BackupOrchestrator {
                     stats.storedBytes(),
                     stats.sha256Hex(),
                     storedLocation,
-                    BackupStatus.COMPLETED,
+                    BackupStatus.VERIFIED,
                     startedAt,
                     completedAt,
                     Map.of(
@@ -180,10 +193,10 @@ public final class DefaultBackupOrchestrator implements BackupOrchestrator {
                     )
             );
 
-            metadataRepository.save(metadata);
             if (writeJsonManifests) {
                 storageProvider.storeManifest(storedLocation, metadata);
             }
+            metadataRepository.save(metadata);
 
             executionHistoryRepository.save(new ExecutionRecord(
                     executionId,

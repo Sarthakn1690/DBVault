@@ -16,6 +16,7 @@ import com.dbvault.core.domain.StorageLocation;
 import com.dbvault.core.domain.StorageType;
 import com.dbvault.core.domain.ToolCheckResult;
 import com.dbvault.core.exception.DatabaseAdapterException;
+import com.dbvault.core.exception.IntegrityVerificationException;
 import com.dbvault.core.orchestration.DefaultBackupOrchestrator;
 import com.dbvault.core.spi.DatabaseAdapter;
 import com.dbvault.core.spi.ExecutionHistoryRepository;
@@ -88,7 +89,7 @@ class DefaultBackupOrchestratorTest {
         );
 
         BackupMetadata meta = result.metadata();
-        assertThat(meta.status()).isEqualTo(BackupStatus.COMPLETED);
+        assertThat(meta.status()).isEqualTo(BackupStatus.VERIFIED);
         assertThat(meta.compressed()).isTrue();
         assertThat(meta.rawSizeBytes()).isEqualTo(expectedRawBytes.length);
         assertThat(meta.storedSizeBytes()).isGreaterThan(0).isLessThan(expectedRawBytes.length);
@@ -200,12 +201,58 @@ class DefaultBackupOrchestratorTest {
                     .hasMessageContaining("already in progress");
 
             releaseBackup.countDown();
-            assertThat(first.get(5, TimeUnit.SECONDS).metadata().status()).isEqualTo(BackupStatus.COMPLETED);
+            assertThat(first.get(5, TimeUnit.SECONDS).metadata().status()).isEqualTo(BackupStatus.VERIFIED);
         }
 
         assertThat(historyRepo.records)
                 .extracting(ExecutionRecord::status)
                 .contains(ExecutionStatus.SKIPPED, ExecutionStatus.SUCCEEDED);
+    }
+
+    @Test
+    void rollsBackCorruptArtifactAndPreservesExistingValidBackupsOnFailure() {
+        byte[] validPayload = "-- Valid SQL dump\nCREATE TABLE ok(id INT);\n".getBytes(StandardCharsets.UTF_8);
+        DatabaseAdapter goodAdapter = stubAdapter(DatabaseType.MYSQL, (target, format, out, runner) -> {
+            try {
+                out.write(validPayload);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+
+        InMemoryStorageProvider storage = new InMemoryStorageProvider();
+        InMemoryMetadataRepository metadataRepo = new InMemoryMetadataRepository();
+        InMemoryExecutionHistoryRepository historyRepo = new InMemoryExecutionHistoryRepository();
+
+        DefaultBackupOrchestrator goodOrchestrator = new DefaultBackupOrchestrator(
+                new DatabaseAdapterRegistry(List.of(goodAdapter)),
+                Map.of(StorageType.LOCAL, storage),
+                new GzipCompressionService(),
+                new Sha256ChecksumService(),
+                metadataRepo,
+                historyRepo,
+                new SafeProcessRunner(),
+                true
+        );
+
+        DatabaseTarget target = new DatabaseTarget(
+                "orders-mysql", DatabaseType.MYSQL, "localhost", 3306, "orders",
+                "user", "pass", null, null, Map.of()
+        );
+        BackupResult validResult = goodOrchestrator.executeBackup(
+                new BackupRequest(target, BackupFormat.SQL_PLAIN, true, StorageType.LOCAL, Map.of())
+        );
+
+        // Simulate a storage backend that corrupts newly uploaded bytes on a subsequent backup
+        storage.corruptNextStore = true;
+        assertThatThrownBy(() -> goodOrchestrator.executeBackup(
+                new BackupRequest(target, BackupFormat.SQL_PLAIN, true, StorageType.LOCAL, Map.of())
+        )).isInstanceOf(IntegrityVerificationException.class);
+
+        // New corrupt object was rolled back, and previous valid backup + metadata + manifest are untouched
+        assertThat(storage.objects).containsOnlyKeys(validResult.metadata().storageLocation().objectKey());
+        assertThat(storage.manifests).containsOnlyKeys(validResult.metadata().storageLocation().objectKey());
+        assertThat(metadataRepo.findAll()).containsExactly(validResult.metadata());
     }
 
     @FunctionalInterface
@@ -253,6 +300,7 @@ class DefaultBackupOrchestratorTest {
     private static final class InMemoryStorageProvider implements StorageProvider {
         private final Map<String, byte[]> objects = new ConcurrentHashMap<>();
         private final Map<String, BackupMetadata> manifests = new ConcurrentHashMap<>();
+        private boolean corruptNextStore = false;
 
         @Override
         public StorageType supportedType() {
@@ -264,7 +312,12 @@ class DefaultBackupOrchestratorTest {
             try {
                 ByteArrayOutputStream buf = new ByteArrayOutputStream();
                 dataStream.transferTo(buf);
-                objects.put(objectKey, buf.toByteArray());
+                byte[] bytes = buf.toByteArray();
+                if (corruptNextStore) {
+                    corruptNextStore = false;
+                    bytes[0] = (byte) (bytes[0] ^ 0xFF);
+                }
+                objects.put(objectKey, bytes);
                 return new StorageLocation(StorageType.LOCAL, "mem-root", objectKey);
             } catch (Exception ex) {
                 throw new RuntimeException(ex);

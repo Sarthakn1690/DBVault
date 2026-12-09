@@ -1,12 +1,15 @@
 package com.dbvault.cli;
 
 import com.dbvault.DbVaultApplication;
+import com.dbvault.core.orchestration.VerificationService;
+import com.dbvault.processing.Sha256ChecksumService;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Parameters;
 import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 
+import java.io.PrintWriter;
 import java.util.concurrent.Callable;
 
 /**
@@ -30,9 +33,24 @@ public class VerifyCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        spec.commandLine().getErr().println(
-                "Backup verification is scheduled for Phase 4 (requested backupId=" + backupId + ")."
+        PrintWriter out = spec.commandLine().getOut();
+        PrintWriter err = spec.commandLine().getErr();
+        CliRuntimeSupport.RuntimeContext ctx = CliRuntimeSupport.initialize(root.getConfigPath());
+
+        VerificationService verifier = new VerificationService(
+                ctx.metadataRepository(),
+                ctx.executionHistoryRepository(),
+                ctx.storageProviders(),
+                new Sha256ChecksumService()
         );
-        return DbVaultApplication.EXIT_ERROR;
+
+        VerificationService.VerificationResult result = verifier.verifyBackup(backupId);
+        if (!result.valid()) {
+            err.println("VERIFICATION FAILED for " + backupId + ": " + result.message());
+            return DbVaultApplication.EXIT_ERROR;
+        }
+
+        out.println("VERIFIED " + backupId + " (sha256=" + result.actualSha256() + ")");
+        return DbVaultApplication.EXIT_OK;
     }
 }

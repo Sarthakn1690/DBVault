@@ -26,7 +26,8 @@ DBVault is designed as a **modular monolithic Java 21 CLI application** structur
 
 4. **Independent Backup and Restore Orchestration**
    - `DefaultBackupOrchestrator` and `RestoreOrchestrator` are independent components with dedicated request/result contracts (`BackupRequest`/`BackupResult` and `RestoreRequest`/`RestoreResult`).
-   - **Backup pipeline**: per-target `ReentrantLock` overlap guard -> engine-specific `DatabaseAdapter.executeBackup(...)` -> streaming GZIP (`GzipCompressionService`) + SHA-256 (`Sha256ChecksumService`) into a temporary staging file (preventing partial/corrupt uploads on dump failure and computing exact `contentLengthHint`) -> `StorageProvider.store(...)` + `exists(...)` check -> H2 `MetadataRepository` + optional `.meta.json` manifest -> `ExecutionHistoryRepository` (with rollback deletion on failure).
+   - **Backup pipeline**: per-target `ReentrantLock` overlap guard -> engine-specific `DatabaseAdapter.executeBackup(...)` -> streaming GZIP (`GzipCompressionService`) + SHA-256 (`Sha256ChecksumService`) into a temporary staging file (preventing partial/corrupt uploads on dump failure and computing exact `contentLengthHint`) -> `StorageProvider.store(...)` -> `exists(...)` + end-to-end SHA-256 read-back verification (`VERIFIED`) -> optional `.meta.json` manifest -> H2 `MetadataRepository` -> `ExecutionHistoryRepository` (with rollback deletion of only the newly uploaded failed artifact, never touching previously existing valid backups).
+   - **Verification & Retention**: `VerificationService` streams stored artifacts through `Sha256ChecksumService` and updates H2 status (`VERIFIED` / `CORRUPTED`). `RetentionService` applies count-based (`maxBackups`) and age-based (`maxAgeDays`) policies per target, deleting from storage before removing H2 metadata and logging `RETENTION` audit records.
    - **Restore pipeline**: load metadata & artifact -> mandatory `ChecksumService` SHA-256 verification before touching the database -> overwrite safety guard (`RestoreOptions.forceOverwrite()` / `dropExisting()`) -> decompress stream -> engine-specific `DatabaseAdapter.executeRestore(...)` -> `ExecutionHistoryRepository`.
 
 5. **Engine-Specific Database Adapter Capabilities**
@@ -43,13 +44,13 @@ com.dbvault
 ├── core
 │   ├── domain                  # Immutable Java 21 records & enums
 │   ├── exception               # Typed operational & safety exceptions
-│   ├── orchestration           # Independent DefaultBackupOrchestrator (Phase 3) & RestoreOrchestrator (Phase 6)
+│   ├── orchestration           # Independent DefaultBackupOrchestrator, VerificationService, RetentionService, RestoreOrchestrator (Phase 6)
 │   └── spi                     # Ports: DatabaseAdapter, StorageProvider, ProcessRunner, Repositories
 ├── process                     # SafeProcessRunner implementation (Phase 3)
 ├── processing                  # GzipCompressionService & Sha256ChecksumService (Phase 3/4)
 ├── adapters
 │   ├── database                # ToolLocator, DatabaseAdapterRegistry, MySQL/PostgreSQL/MongoDB adapters (Phase 3)
 │   └── storage                 # Local filesystem & AWS S3 SDK v2 providers (Phase 5)
-├── persistence                 # Embedded H2 repositories & JSON manifest exporter (Phase 4)
-└── scheduler                   # Quartz JDBC JobStore scheduler & retention policies (Phase 6)
+├── persistence                 # H2DataSourceFactory, SchemaMigrator, H2 repositories, BackupManifestJsonSerializer (Phase 4)
+└── scheduler                   # Quartz JDBC JobStore scheduler (Phase 6)
 ```

@@ -18,6 +18,7 @@
 
         <picocli.version>4.7.6</picocli.version>
         <jackson.version>2.18.2</jackson.version>
+        <h2.version>2.3.232</h2.version>
         <slf4j.version>2.0.16</slf4j.version>
         <logback.version>1.5.12</logback.version>
 
@@ -76,6 +77,13 @@
         <dependency>
             <groupId>com.fasterxml.jackson.datatype</groupId>
             <artifactId>jackson-datatype-jsr310</artifactId>
+        </dependency>
+
+        <!-- Persistence (Single metadata store: H2) -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>${h2.version}</version>
         </dependency>
 
         <!-- Logging -->
