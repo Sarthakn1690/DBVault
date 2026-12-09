@@ -132,4 +132,32 @@ class MongoDbAdapterTest {
             Files.deleteIfExists(p);
         }
     }
+
+    @Test
+    void remapsMongoNamespaceWhenSourceDatabaseDiffersFromRestoreTarget() throws Exception {
+        ProcessRunner mockRunner = mock(ProcessRunner.class);
+        when(mockRunner.runStreamInput(any(), any()))
+                .thenReturn(new ProcessResult(0, "", "", Duration.ofMillis(10)));
+
+        MongoDbAdapter adapter = new MongoDbAdapter();
+        DatabaseTarget target = new DatabaseTarget(
+                "catalog-restore", DatabaseType.MONGODB, "mongo.internal", 27017, "catalog_restore_test",
+                null, null, null, "/usr/bin/mongorestore", Map.of()
+        );
+
+        ByteArrayInputStream archiveIn = new ByteArrayInputStream("BSON".getBytes(StandardCharsets.UTF_8));
+        adapter.executeRestore(
+                target,
+                BackupFormat.MONGODB_ARCHIVE,
+                archiveIn,
+                new RestoreOptions(true, false, Map.of("sourceDatabase", "catalog")),
+                mockRunner
+        );
+
+        ArgumentCaptor<ProcessSpec> captor = ArgumentCaptor.forClass(ProcessSpec.class);
+        verify(mockRunner).runStreamInput(captor.capture(), eq(archiveIn));
+        assertThat(captor.getValue().command())
+                .contains("--nsFrom=catalog.*", "--nsTo=catalog_restore_test.*", "--archive")
+                .doesNotContain("--nsInclude=catalog_restore_test.*");
+    }
 }

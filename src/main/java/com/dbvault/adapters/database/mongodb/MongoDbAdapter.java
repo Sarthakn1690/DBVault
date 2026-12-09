@@ -210,7 +210,15 @@ public final class MongoDbAdapter implements DatabaseAdapter {
         if (options.dropExisting()) {
             cmd.add("--drop");
         }
-        cmd.add("--nsInclude=" + target.database() + ".*");
+        String rawSourceDb = options.engineOptions().get("sourceDatabase");
+        String sourceDb = (rawSourceDb != null && !rawSourceDb.isBlank()) ? rawSourceDb.trim() : target.database();
+        String destDb = target.database();
+        if (!sourceDb.equals(destDb)) {
+            cmd.add("--nsFrom=" + sourceDb + ".*");
+            cmd.add("--nsTo=" + destDb + ".*");
+        } else {
+            cmd.add("--nsInclude=" + destDb + ".*");
+        }
         cmd.add("--archive");
         return cmd;
     }

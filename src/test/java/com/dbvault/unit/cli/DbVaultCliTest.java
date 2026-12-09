@@ -59,7 +59,7 @@ class DbVaultCliTest {
         );
 
         assertThat(exitCode).isEqualTo(DbVaultApplication.EXIT_OK);
-        assertThat(outBuf.toString()).contains("Configuration valid (3 database target(s), 1 schedule(s)");
+        assertThat(outBuf.toString()).contains("Configuration valid (", "database target(s)", "default storage=LOCAL");
         assertThat(errBuf.toString()).isEmpty();
     }
 

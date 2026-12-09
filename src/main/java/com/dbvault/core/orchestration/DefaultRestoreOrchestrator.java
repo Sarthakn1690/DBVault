@@ -7,6 +7,7 @@ import com.dbvault.core.domain.DatabaseTarget;
 import com.dbvault.core.domain.ExecutionRecord;
 import com.dbvault.core.domain.ExecutionStatus;
 import com.dbvault.core.domain.ExecutionType;
+import com.dbvault.core.domain.RestoreOptions;
 import com.dbvault.core.domain.RestoreRequest;
 import com.dbvault.core.domain.RestoreResult;
 import com.dbvault.core.domain.StorageType;
@@ -27,6 +28,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -130,11 +132,18 @@ public final class DefaultRestoreOrchestrator implements RestoreOrchestrator {
             }
 
             DatabaseAdapter adapter = adapterRegistry.getAdapter(target.type());
+            Map<String, String> mergedEngineOptions = new HashMap<>(request.options().engineOptions());
+            mergedEngineOptions.putIfAbsent("sourceDatabase", metadata.databaseName());
+            RestoreOptions effectiveOptions = new RestoreOptions(
+                    request.options().forceOverwrite(),
+                    request.options().dropExisting(),
+                    mergedEngineOptions
+            );
             try (InputStream storedStream = provider.load(metadata.storageLocation());
                  InputStream restoreStream = metadata.compressed()
                          ? compressionService.wrapForDecompression(storedStream)
                          : storedStream) {
-                adapter.executeRestore(target, metadata.format(), restoreStream, request.options(), processRunner);
+                adapter.executeRestore(target, metadata.format(), restoreStream, effectiveOptions, processRunner);
             }
 
             Instant finishedAt = Instant.now();

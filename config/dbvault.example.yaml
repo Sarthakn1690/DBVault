@@ -37,6 +37,14 @@ databases:
     username: "postgres"
     password: "${PG_BACKUP_PASSWORD:changeme}"
 
+  analytics-restore-test:
+    type: POSTGRESQL
+    host: "localhost"
+    port: 5432
+    database: "analytics_restore_test"
+    username: "postgres"
+    password: "${PG_BACKUP_PASSWORD:changeme}"
+
   catalog-mongo:
     type: MONGODB
     host: "localhost"
@@ -47,6 +55,24 @@ databases:
     options:
       authSource: "admin"
 
+  catalog-restore-test:
+    type: MONGODB
+    host: "localhost"
+    port: 27017
+    database: "catalog_restore_test"
+    username: "admin"
+    password: "${MONGO_BACKUP_PASSWORD:changeme}"
+    options:
+      authSource: "admin"
+
+  orders-restore-test:
+    type: MYSQL
+    host: "localhost"
+    port: 3306
+    database: "orders_restore_test"
+    username: "backup_user"
+    password: "${MYSQL_BACKUP_PASSWORD:changeme}"
+
 schedules:
   nightly-orders:
     target: "orders-mysql"
@@ -54,3 +80,5 @@ schedules:
     enabled: true
     maxRetries: 2
     retryBackoffSeconds: 30
+
+ 
