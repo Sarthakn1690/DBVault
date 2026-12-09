@@ -31,6 +31,9 @@
 
 ### Next: Phase 3 — Database Backup Engine
 - [x] Implement hardened `SafeProcessRunner` and cross-platform process tests
-- [ ] Implement `MySqlAdapter`, `PostgresAdapter`, and `MongoDbAdapter`
-- [ ] Implement independent `BackupOrchestrator`
+- [x] Implement `MySqlAdapter` (`mysqldump`, `ToolLocator`, unit tests, and Testcontainers `MySqlAdapterIT`)
+- [x] Implement `PostgresAdapter` (`pg_dump` custom/plain SQL, unit tests, and Testcontainers `PostgresAdapterIT`)
+- [x] Implement `MongoDbAdapter` (`mongodump --archive`, unit tests, and Testcontainers `MongoDbAdapterIT`)
+- [x] Implement `DatabaseAdapterRegistry`
+- [ ] Implement independent `BackupOrchestrator` (integrating compression, checksum, storage, and metadata persistence)
 - [ ] Verify with unit tests and Testcontainers database backup tests
