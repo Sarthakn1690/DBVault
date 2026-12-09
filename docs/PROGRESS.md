@@ -2,8 +2,8 @@
 
 ## Current Status
 
-- **Completed:** Phase 1 (Architecture), Phase 2 (Project Foundation)
-- **Active Milestone:** Phase 2 verification & handoff to Phase 3 (Database Backup Engine)
+- **Completed:** Phase 1 (Architecture), Phase 2 (Project Foundation), Phase 3 (Database Backup Engine)
+- **Active Milestone:** Phase 3 verified; ready for Phase 4 (Persistence, Verification & Metadata CLI)
 
 ## Milestone Checklist
 
@@ -29,11 +29,15 @@
 - [x] Unit tests for env interpolation, YAML config loading, validation, domain redaction/invariants, and CLI execution
 - [x] Documentation (`README.md`, `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT.md`, `docs/PROGRESS.md`)
 
-### Next: Phase 3 — Database Backup Engine
+### Phase 3 — Database Backup Engine (Done)
 - [x] Implement hardened `SafeProcessRunner` and cross-platform process tests
 - [x] Implement `MySqlAdapter` (`mysqldump`, `ToolLocator`, unit tests, and Testcontainers `MySqlAdapterIT`)
 - [x] Implement `PostgresAdapter` (`pg_dump` custom/plain SQL, unit tests, and Testcontainers `PostgresAdapterIT`)
 - [x] Implement `MongoDbAdapter` (`mongodump --archive`, unit tests, and Testcontainers `MongoDbAdapterIT`)
 - [x] Implement `DatabaseAdapterRegistry`
-- [ ] Implement independent `BackupOrchestrator` (integrating compression, checksum, storage, and metadata persistence)
-- [ ] Verify with unit tests and Testcontainers database backup tests
+- [x] Implement `GzipCompressionService`, `Sha256ChecksumService`, and `DefaultBackupOrchestrator` with unit tests verifying compressed artifacts, SHA-256 checksums, rollback on failure, and overlap prevention
+
+### Next: Phase 4 — Backup Processing & H2 Persistence
+- [ ] Implement embedded H2 schema, `H2MetadataRepository`, `H2ExecutionHistoryRepository`, and JSON manifest exporter
+- [ ] Implement `VerificationService`
+- [ ] Wire `list`, `inspect`, and `verify` CLI commands

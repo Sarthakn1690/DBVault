@@ -5,8 +5,8 @@ DBVault is a production-oriented Java 21 CLI utility for backing up, verifying, 
 ## Features (Planned & Implemented)
 
 - **Configuration & Validation (Implemented in Phase 2):** YAML configuration with `${ENV_VAR}` interpolation, semantic validation (`dbvault config validate`), and structured SLF4J/Logback logging.
-- **Database Engines (Phase 3+):** Native utility adapters for MySQL (`mysqldump`/`mysql`), PostgreSQL (`pg_dump`/`pg_restore`/`psql`), and MongoDB (`mongodump`/`mongorestore`).
-- **Processing & Persistence (Phase 4):** Streaming GZIP compression, SHA-256 checksum verification, embedded H2 metadata/history persistence, and portable `.meta.json` manifests.
+- **Database Backup Engine (Implemented in Phase 3):** Hardened `SafeProcessRunner`, native backup adapters for MySQL (`mysqldump`), PostgreSQL (`pg_dump` custom & plain SQL), and MongoDB (`mongodump --archive`), plus `DefaultBackupOrchestrator` integrating streaming GZIP compression and SHA-256 hashing.
+- **Persistence & Verification CLI (Phase 4):** Embedded H2 metadata/history persistence, portable `.meta.json` manifests, and `list`/`inspect`/`verify` commands.
 - **Storage (Phase 5):** Local filesystem and AWS S3 (AWS SDK v2).
 - **Recovery & Automation (Phase 6):** Independent restore orchestration with integrity checks and overwrite protection, Quartz JDBC JobStore persistent scheduling, and retention policies.
 

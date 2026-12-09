@@ -20,13 +20,13 @@ DBVault is designed as a **modular monolithic Java 21 CLI application** structur
 
 3. **Hardened External Process Execution (`SafeProcessRunner`)**
    - Invokes native database utilities (`mysqldump`, `mysql`, `pg_dump`, `pg_restore`, `psql`, `mongodump`, `mongorestore`) via `ProcessBuilder` with explicit argument lists (never shell interpolation).
-   - **Secure credential handling**: passes credentials via process environment variables (`PGPASSWORD`) or ephemeral `0600` option files (`--defaults-extra-file`) deleted in `finally`, and redacts sensitive tokens from command logs and error messages.
-   - **Concurrent stream draining**: pumps `stdout` and `stderr` concurrently using dedicated virtual/daemon threads so large dumps or diagnostic output cannot deadlock OS pipe buffers.
-   - **Timeouts and process cleanup**: enforces configurable execution timeouts and performs `destroyForcibly()` plus descendant process tree termination (`ProcessHandle.descendants()`) on timeout, cancellation, or failure.
+   - **Secure credential handling**: passes credentials via process environment variables (`PGPASSWORD`), ephemeral `0600` / Windows owner-ACL option files (`--defaults-extra-file` for MySQL, `--config` YAML for MongoDB) deleted in `finally`, and redacts sensitive tokens from command logs and error messages.
+   - **Concurrent stream draining**: pumps `stdout`, `stderr`, and optional `stdin` concurrently using Java 21 virtual threads so large dumps or diagnostic output cannot deadlock OS pipe buffers.
+   - **Timeouts and process cleanup**: enforces configurable execution timeouts and performs `destroyForcibly()` plus descendant process tree termination (`ProcessHandle.descendants()`) on timeout, cancellation, or shutdown hook.
 
 4. **Independent Backup and Restore Orchestration**
-   - `BackupOrchestrator` and `RestoreOrchestrator` are independent components with dedicated request/result contracts (`BackupRequest`/`BackupResult` and `RestoreRequest`/`RestoreResult`).
-   - **Backup pipeline**: target lock -> engine-specific `DatabaseAdapter.executeBackup(...)` -> streaming GZIP + SHA-256 pipeline -> `StorageProvider.store(...)` -> H2 `MetadataRepository` + optional `.meta.json` manifest -> `RetentionService` -> `ExecutionHistoryRepository`.
+   - `DefaultBackupOrchestrator` and `RestoreOrchestrator` are independent components with dedicated request/result contracts (`BackupRequest`/`BackupResult` and `RestoreRequest`/`RestoreResult`).
+   - **Backup pipeline**: per-target `ReentrantLock` overlap guard -> engine-specific `DatabaseAdapter.executeBackup(...)` -> streaming GZIP (`GzipCompressionService`) + SHA-256 (`Sha256ChecksumService`) into a temporary staging file (preventing partial/corrupt uploads on dump failure and computing exact `contentLengthHint`) -> `StorageProvider.store(...)` + `exists(...)` check -> H2 `MetadataRepository` + optional `.meta.json` manifest -> `ExecutionHistoryRepository` (with rollback deletion on failure).
    - **Restore pipeline**: load metadata & artifact -> mandatory `ChecksumService` SHA-256 verification before touching the database -> overwrite safety guard (`RestoreOptions.forceOverwrite()` / `dropExisting()`) -> decompress stream -> engine-specific `DatabaseAdapter.executeRestore(...)` -> `ExecutionHistoryRepository`.
 
 5. **Engine-Specific Database Adapter Capabilities**
@@ -43,12 +43,12 @@ com.dbvault
 ├── core
 │   ├── domain                  # Immutable Java 21 records & enums
 │   ├── exception               # Typed operational & safety exceptions
-│   ├── orchestration           # Independent BackupOrchestrator & RestoreOrchestrator (Phase 3/6)
+│   ├── orchestration           # Independent DefaultBackupOrchestrator (Phase 3) & RestoreOrchestrator (Phase 6)
 │   └── spi                     # Ports: DatabaseAdapter, StorageProvider, ProcessRunner, Repositories
 ├── process                     # SafeProcessRunner implementation (Phase 3)
-├── processing                  # Streaming GZIP & SHA-256 services (Phase 4)
+├── processing                  # GzipCompressionService & Sha256ChecksumService (Phase 3/4)
 ├── adapters
-│   ├── database                # MySQL, PostgreSQL, MongoDB native adapters (Phase 3)
+│   ├── database                # ToolLocator, DatabaseAdapterRegistry, MySQL/PostgreSQL/MongoDB adapters (Phase 3)
 │   └── storage                 # Local filesystem & AWS S3 SDK v2 providers (Phase 5)
 ├── persistence                 # Embedded H2 repositories & JSON manifest exporter (Phase 4)
 └── scheduler                   # Quartz JDBC JobStore scheduler & retention policies (Phase 6)
