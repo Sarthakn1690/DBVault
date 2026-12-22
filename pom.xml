@@ -27,7 +27,7 @@
         <junit.version>5.11.3</junit.version>
         <mockito.version>5.14.2</mockito.version>
         <assertj.version>3.26.3</assertj.version>
-        <testcontainers.version>1.20.4</testcontainers.version>
+        <testcontainers.version>1.21.4</testcontainers.version>
         <mysql-connector.version>9.1.0</mysql-connector.version>
         <postgresql-driver.version>42.7.4</postgresql-driver.version>
         <mongodb-driver.version>5.2.1</mongodb-driver.version>

@@ -262,10 +262,11 @@ public final class S3StorageProvider implements StorageProvider, AutoCloseable {
             completedParts.add(uploadSinglePart(fullKey, uploadId, partNumber++, firstChunk));
             completedParts.add(uploadSinglePart(fullKey, uploadId, partNumber++, secondChunk));
 
-            byte[] nextChunk;
-            while ((nextChunk = readUpTo(remainingStream, partSizeBytes)).length > 0) {
-                completedParts.add(uploadSinglePart(fullKey, uploadId, partNumber++, nextChunk));
-            }
+            byte[] nextChunk = readUpTo(remainingStream, partSizeBytes);
+                while (nextChunk.length > 0) {
+            completedParts.add(uploadSinglePart(fullKey, uploadId, partNumber++, nextChunk));
+            nextChunk = readUpTo(remainingStream, partSizeBytes);
+                }
 
             s3Client.completeMultipartUpload(CompleteMultipartUploadRequest.builder()
                     .bucket(bucket)
