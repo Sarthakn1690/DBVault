@@ -54,3 +54,92 @@ com.dbvault
 ├── persistence                 # H2DataSourceFactory, SchemaMigrator (V1 + V2 Quartz), H2 repositories, BackupManifestJsonSerializer (Phase 4/6)
 └── scheduler                   # QuartzScheduleManager, BackupQuartzJob, DataSourceConnectionProvider (Phase 6)
 ```
+## 4. Deployment Architecture
+
+DBVault supports both direct JVM execution and containerized deployment.
+
+### 4.1 Local JVM Deployment
+
+In local deployment, DBVault runs as a Java 21 CLI application on the host machine. Native database utilities must be installed and accessible through the system environment.
+
+### 4.2 Docker Deployment
+
+The Docker deployment uses a multi-stage Dockerfile:
+
+1. **Build stage:** Maven and Eclipse Temurin Java 21 compile and package the application.
+2. **Runtime stage:** A lightweight Eclipse Temurin Java 21 JRE image executes the packaged application.
+3. **Native utilities:** The runtime image includes MySQL, PostgreSQL 16, and MongoDB database client tools.
+4. **Runtime security:** The application executes under a dedicated non-root `dbvault` user.
+
+Docker Compose coordinates the following services:
+
+| Service | Responsibility |
+|---|---|
+| DBVault | Backup, restore, verification, and scheduling |
+| MySQL | MySQL database operations |
+| PostgreSQL | PostgreSQL database operations |
+| MongoDB | MongoDB database operations |
+| LocalStack | Local AWS-compatible service for S3 development and testing |
+
+### 4.3 Container Networking
+
+Database adapters communicate with their respective database services using Docker Compose service names rather than host-local addresses.
+
+- MySQL: `mysql:3306`
+- PostgreSQL: `postgres:5432`
+- MongoDB: `mongo:27017`
+- LocalStack: `localstack:4566`
+
+### 4.4 Persistent Runtime Data
+
+The DBVault container uses a persistent Docker volume mounted at `/var/lib/dbvault`.
+
+The application data directory contains:
+
+- Local backup artifacts
+- H2 metadata and scheduling database
+- JSON backup manifests
+- Application logs
+
+This separates persistent application data from the lifecycle of the DBVault container.
+
+## 5. Configuration Architecture
+
+DBVault uses YAML-based configuration to define storage providers, database targets, retention policies, and recurring schedules.
+
+Two configuration profiles are provided:
+
+- `config/dbvault.example.yaml` — host-based development configuration.
+- `config/dbvault.docker.yaml` — Docker-specific configuration using service hostnames and container paths.
+
+Environment variable interpolation supports externalizing credentials and environment-specific values.
+
+The Docker configuration currently selects `LOCAL` as its default storage provider. Although LocalStack is included in the Compose environment, S3 must be explicitly configured before Docker-based S3 operations are enabled.
+
+## 6. Operational Execution Model
+
+DBVault supports two primary execution modes:
+
+### CLI Execution
+
+Individual operations such as backup, restore, list, inspect, verify, and schedule management are invoked through Picocli.
+
+### Scheduler Daemon
+
+The `schedule start` command launches the Quartz scheduler in the foreground. The scheduler loads persisted jobs from H2 and executes recurring backup operations according to their configured schedules.
+
+The Docker Compose DBVault service uses the scheduler daemon as its primary process.
+
+## 7. Architectural Boundaries
+
+The modular monolithic architecture keeps orchestration independent from infrastructure implementations.
+
+- **Core:** Domain models, orchestration contracts, and service interfaces.
+- **Adapters:** Database engines and storage providers.
+- **Process layer:** Secure execution of external database utilities.
+- **Persistence:** H2 metadata, execution history, and Quartz job persistence.
+- **Scheduler:** Recurring job coordination and execution.
+- **CLI:** User-facing command interface.
+- **Deployment:** Docker image construction and Compose-based service coordination.
+
+These boundaries allow database engines and storage implementations to evolve without coupling core orchestration to infrastructure-specific details.
