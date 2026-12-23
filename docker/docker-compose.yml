@@ -76,7 +76,7 @@ services:
       AWS_SECRET_ACCESS_KEY: test
       AWS_REGION: us-east-1
     volumes:
-      - ../config/dbvault.example.yaml:/etc/dbvault/dbvault.yaml:ro
+      - ../config/dbvault.docker.yaml:/etc/dbvault/dbvault.yaml:ro
       - dbvault_data:/var/lib/dbvault
     command: ["-c", "/etc/dbvault/dbvault.yaml", "schedule", "start"]
 

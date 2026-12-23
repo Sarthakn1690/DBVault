@@ -1,0 +1,81 @@
+# DBVault Docker Configuration
+
+metadata:
+  h2Path: "${DBVAULT_HOME:.}/.dbvault/dbvault"
+  writeJsonManifests: true
+
+storage:
+  defaultProvider: LOCAL
+  local:
+    baseDir: "${DBVAULT_HOME:.}/.dbvault/backups"
+  # s3:
+  #   bucket: "${DBVAULT_S3_BUCKET}"
+  #   region: "${AWS_REGION:us-east-1}"
+  #   prefix: "dbvault"
+  #   endpointOverride: "http://localstack:4566"
+  #   pathStyleAccess: true
+
+retention:
+  maxBackups: 14
+  maxAgeDays: 30
+
+databases:
+  orders-mysql:
+    type: MYSQL
+    host: "mysql"
+    port: 3306
+    database: "orders"
+    username: "backup_user"
+    password: "${MYSQL_BACKUP_PASSWORD:changeme}"
+
+  analytics-pg:
+    type: POSTGRESQL
+    host: "postgres"
+    port: 5432
+    database: "analytics"
+    username: "postgres"
+    password: "${PG_BACKUP_PASSWORD:changeme}"
+
+  analytics-restore-test:
+    type: POSTGRESQL
+    host: "postgres"
+    port: 5432
+    database: "analytics_restore_test"
+    username: "postgres"
+    password: "${PG_BACKUP_PASSWORD:changeme}"
+
+  catalog-mongo:
+    type: MONGODB
+    host: "mongo"
+    port: 27017
+    database: "catalog"
+    username: "admin"
+    password: "${MONGO_BACKUP_PASSWORD:changeme}"
+    options:
+      authSource: "admin"
+
+  catalog-restore-test:
+    type: MONGODB
+    host: "mongo"
+    port: 27017
+    database: "catalog_restore_test"
+    username: "admin"
+    password: "${MONGO_BACKUP_PASSWORD:changeme}"
+    options:
+      authSource: "admin"
+
+  orders-restore-test:
+    type: MYSQL
+    host: "mysql"
+    port: 3306
+    database: "orders_restore_test"
+    username: "backup_user"
+    password: "${MYSQL_BACKUP_PASSWORD:changeme}"
+
+schedules:
+  nightly-orders:
+    target: "orders-mysql"
+    cron: "0 0 2 * * ?"
+    enabled: true
+    maxRetries: 2
+    retryBackoffSeconds: 30
