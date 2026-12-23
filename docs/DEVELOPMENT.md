@@ -220,6 +220,5 @@ Keep generated build artifacts, local credentials, temporary files, and environm
 ## Related Documentation
 
 - [Architecture](ARCHITECTURE.md)
-- [Progress Tracker](PROGRESS.md)
 - [Requirements Specification](../DBVault_REQUIREMENTS.md)
 - [Main README](../README.md)

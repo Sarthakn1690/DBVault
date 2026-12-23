@@ -215,6 +215,5 @@ docker compose -f docker\docker-compose.yml down -v
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
-- [Progress Tracker](docs/PROGRESS.md)
 - [Requirements Specification](DBVault_REQUIREMENTS.md)
 
