@@ -89,7 +89,9 @@ public final class DefaultRestoreOrchestrator implements RestoreOrchestrator {
         BackupMetadata metadata = metadataRepository.findById(request.backupId())
                 .orElseThrow(() -> new DbVaultException("Backup metadata not found: " + request.backupId()));
 
-        if (metadata.status() == BackupStatus.DELETED || metadata.status() == BackupStatus.IN_PROGRESS) {
+        if (metadata.status() == BackupStatus.DELETED
+        || metadata.status() == BackupStatus.IN_PROGRESS
+        || metadata.status() == BackupStatus.CORRUPTED) {
             throw new RestoreSafetyException(
                     "Backup " + request.backupId() + " is not restorable (status=" + metadata.status() + ")"
             );

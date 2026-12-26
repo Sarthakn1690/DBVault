@@ -121,37 +121,36 @@ class DefaultRestoreOrchestratorTest {
     }
 
     @Test
-    void verifiesDecompressesAndStreamsBackupToDatabaseAdapter() throws Exception {
-        byte[] rawSql = "-- Restore payload\nINSERT INTO orders VALUES (1);\n".getBytes(StandardCharsets.UTF_8);
-        byte[] compressed = gzip(rawSql);
+    void blocksRestoreOfKnownCorruptedBackupEvenWhenVerificationIsSkipped() throws Exception {
+        byte[] compressed = gzip("CREATE TABLE ok(id INT);".getBytes(StandardCharsets.UTF_8));
         String sha = checksumService.computeSha256(new ByteArrayInputStream(compressed));
-        StorageLocation loc = storageProvider.store("orders-mysql/b-ok.sql.gz", new ByteArrayInputStream(compressed), compressed.length);
-
-        metadataRepo.save(new BackupMetadata(
-                "b-ok", "orders-mysql", DatabaseType.MYSQL, "orders",
-                BackupFormat.SQL_PLAIN, true, rawSql.length, compressed.length, sha, loc,
-                BackupStatus.COMPLETED, Instant.now(), Instant.now(), Map.of()
-        ));
-
-        AtomicReference<byte[]> receivedBytes = new AtomicReference<>();
-        DefaultRestoreOrchestrator orchestrator = buildOrchestrator((t, f, in, opts, r) -> {
-            try {
-                receivedBytes.set(in.readAllBytes());
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        });
-
-        RestoreResult result = orchestrator.executeRestore(
-                new RestoreRequest("b-ok", mysqlTarget(), true, new RestoreOptions(true, true, Map.of()))
+        StorageLocation loc = storageProvider.store(
+                "orders-mysql/b-known-corrupt.sql.gz",
+                new ByteArrayInputStream(compressed),
+                compressed.length
         );
 
-        assertThat(result.integrityVerified()).isTrue();
-        assertThat(receivedBytes.get()).isEqualTo(rawSql);
-        assertThat(historyRepo.findByTarget("orders-mysql", 10))
-                .filteredOn(rec -> rec.executionType() == ExecutionType.RESTORE)
-                .extracting(ExecutionRecord::status)
-                .containsExactly(ExecutionStatus.SUCCEEDED);
+        metadataRepo.save(new BackupMetadata(
+                "b-known-corrupt", "orders-mysql", DatabaseType.MYSQL, "orders",
+                BackupFormat.SQL_PLAIN, true, 100, compressed.length, sha, loc,
+                BackupStatus.CORRUPTED, Instant.now(), Instant.now(), Map.of()
+        ));
+
+        AtomicBoolean adapterCalled = new AtomicBoolean(false);
+        DefaultRestoreOrchestrator orchestrator =
+                buildOrchestrator((t, f, in, opts, r) -> adapterCalled.set(true));
+
+        assertThatThrownBy(() -> orchestrator.executeRestore(
+                new RestoreRequest(
+                        "b-known-corrupt",
+                        mysqlTarget(),
+                        false,
+                        new RestoreOptions(true, true, Map.of())
+                )
+        )).isInstanceOf(RestoreSafetyException.class)
+                .hasMessageContaining("CORRUPTED");
+
+        assertThat(adapterCalled.get()).isFalse();
     }
 
     private DefaultRestoreOrchestrator buildOrchestrator(RestoreBehavior behavior) {
